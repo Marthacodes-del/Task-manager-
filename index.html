@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Task Manager</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; font-family:Arial, sans-serif; }
+
+    body {
+      background:#f0f0f0; color:#333; display:flex; flex-direction:column;
+      align-items:center; min-height:100vh; transition:background 0.3s, color 0.3s;
+    }
+    header {
+      background:#2c2c2c; color:white; width:100%; text-align:center;
+      padding:15px; font-size:1.5rem; font-weight:bold;
+      display:flex; justify-content:space-between; align-items:center;
+    }
+    header button { background:none; border:none; color:white; font-size:1.2rem; cursor:pointer; }
+    .task-input, .filters { width:90%; max-width:500px; margin:15px 0; display:flex; flex-wrap:wrap; gap:10px; }
+    .task-input input, .task-input select, .filters input, .filters select {
+      flex:1; padding:10px; border:1px solid #b0b0b0; border-radius:5px; font-size:1rem;
+    }
+    .task-input button {
+      background:#2c2c2c; color:white; border:none; padding:10px; border-radius:5px; cursor:pointer;
+    }
+    .task-input button:hover { background:#444; }
+    .task-list { width:90%; max-width:500px; }
+    .task {
+      background:white; padding:12px; margin-bottom:10px; border-radius:8px;
+      border:1px solid #ddd; transition:background 0.3s, color 0.3s;
+    }
+    .task.completed span.task-text { text-decoration:line-through; color:#777; }
+    .task-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+    .task-category { font-size:0.85rem; color:#555; background:#eee; padding:2px 6px; border-radius:4px; }
+    .task-date { font-size:0.8rem; color:#888; }
+    .task-actions { margin-top:8px; display:flex; justify-content:flex-end; gap:8px; }
+    .task-actions button { background:none; border:none; cursor:pointer; font-size:1rem; }
+    .task-actions button:hover { color:#2c2c2c; }
+
+    /* 🌙 Dark Mode */
+    body.dark { background:#1a1a1a; color:#eee; }
+    body.dark header { background:#111; color:#eee; }
+    body.dark input, body.dark select { background:#2c2c2c; color:#eee; border:1px solid #555; }
+    body.dark .task-input button { background:#444; }
+    body.dark .task { background:#2c2c2c; border:1px solid #555; color:#eee; }
+    body.dark .task-category { background:#444; color:#ccc; }
+    body.dark .task-actions button:hover { color:#eee; }
+  </style>
+</head>
+<body>
+  <header>
+    Task Manager
+    <button id="themeToggle">🌙</button>
+  </header>
+
+   <!--  Add task -->
+  <div class="task-input">
+    <input type="text" id="taskInput" placeholder="Enter a new task">
+    <select id="categoryInput">
+      <option value="General">General</option>
+      <option value="Work">Work</option>
+      <option value="Personal">Personal</option>
+      <option value="Study">Study</option>
+    </select>
+    <input type="date" id="dateInput">
+    <button onclick="addTask()">Add Task</button>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters">
+    <input type="text" id="searchInput" placeholder="Search tasks..." oninput="renderTasks()">
+    <select id="filterCategory" onchange="renderTasks()">
+      <option value="All">All Categories</option>
+      <option value="General">General</option>
+      <option value="Work">Work</option>
+      <option value="Personal">Personal</option>
+      <option value="Study">Study</option>
+    </select>
+    <select id="filterDate" onchange="renderTasks()">
+      <option value="All">All Dates</option>
+      <option value="Overdue">Overdue</option>
+      <option value="Today">Today</option>
+      <option value="Upcoming">Upcoming</option>
+    </select>
+    <select id="sortTasks" onchange="renderTasks()">
+      <option value="Newest">Newest First</option>
+      <option value="Oldest">Oldest First</option>
+      <option value="AZ">A → Z</option>
+      <option value="ZA">Z → A</option>
+      <option value="DueSoon">Due Soon</option>
+    </select>
+  </div>
+
+  <!-- Task list -->
+  <div class="task-list" id="taskList"></div>
+
+  <script>
+    let tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+    let isDark = JSON.parse(localStorage.getItem("darkMode")) || false;
+
+    function saveTasks() {
+      localStorage.setItem("tasks", JSON.stringify(tasks));
+    }
+
+    function renderTasks() {
+      const taskList = document.getElementById("taskList");
+      taskList.innerHTML = "";
+
+      const searchQuery = document.getElementById("searchInput").value.toLowerCase();
+      const categoryFilter = document.getElementById("filterCategory").value;
+      const dateFilter = document.getElementById("filterDate").value;
+      const sortOption = document.getElementById("sortTasks").value;
+
+      const today = new Date().toISOString().split("T")[0];
+
+      let filteredTasks = tasks.filter(task => {
+        let searchMatch = task.text.toLowerCase().includes(searchQuery);
+        let categoryMatch = categoryFilter === "All" || task.category === categoryFilter;
+
+        let dateMatch = true;
+        if (dateFilter === "Overdue" && task.date) dateMatch = task.date < today;
+        else if (dateFilter === "Today" && task.date) dateMatch = task.date === today;
+        else if (dateFilter === "Upcoming" && task.date) dateMatch = task.date > today;
+
+        return searchMatch && categoryMatch && dateMatch;
+      });
+
+      // Sorting
+      filteredTasks.sort((a, b) => {
+        if (sortOption === "Newest") return tasks.indexOf(b) - tasks.indexOf(a);
+        if (sortOption === "Oldest") return tasks.indexOf(a) - tasks.indexOf(b);
+        if (sortOption === "AZ") return a.text.localeCompare(b.text);
+        if (sortOption === "ZA") return b.text.localeCompare(a.text);
+        if (sortOption === "DueSoon") return (a.date || "").localeCompare(b.date || "");
+      });
+
+      filteredTasks.forEach((task, index) => {
+        const taskDiv = document.createElement("div");
+        taskDiv.className = "task" + (task.completed ? " completed" : "");
+
+        const headerDiv = document.createElement("div");
+        headerDiv.className = "task-header";
+
+        const taskText = document.createElement("span");
+        taskText.textContent = task.text;
+        taskText.className = "task-text";
+
+        const category = document.createElement("span");
+        category.textContent = task.category;
+        category.className = "task-category";
+
+        headerDiv.appendChild(taskText);
+        headerDiv.appendChild(category);
+
+        const date = document.createElement("div");
+        date.textContent = task.date ? `Due: ${task.date}` : "No due date";
+        date.className = "task-date";
+
+        const actionsDiv = document.createElement("div");
+        actionsDiv.className = "task-actions";
+
+        const completeBtn = document.createElement("button");
+        completeBtn.textContent = "✅";
+        completeBtn.onclick = () => toggleComplete(tasks.indexOf(task));
+
+        const editBtn = document.createElement("button");
+        editBtn.textContent = "✏️";
+        editBtn.onclick = () => editTask(tasks.indexOf(task));
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.textContent = "🗑️";
+        deleteBtn.onclick = () => deleteTask(tasks.indexOf(task));
+
+        actionsDiv.appendChild(completeBtn);
+        actionsDiv.appendChild(editBtn);
+        actionsDiv.appendChild(deleteBtn);
+
+        taskDiv.appendChild(headerDiv);
+        taskDiv.appendChild(date);
+        taskDiv.appendChild(actionsDiv);
+
+        taskList.appendChild(taskDiv);
+      });
+    }
+
+    function addTask() {
+      const input = document.getElementById("taskInput");
+      const category = document.getElementById("categoryInput").value;
+      const date = document.getElementById("dateInput").value;
+
+      const text = input.value.trim();
+      if (text) {
+        tasks.push({ text, category, date, completed: false, notified: false });
+        input.value = "";
+        document.getElementById("dateInput").value = "";
+        saveTasks();
+        renderTasks();
+      }
+    }
+
+    function toggleComplete(index) {
+      tasks[index].completed = !tasks[index].completed;
+      saveTasks();
+      renderTasks();
+    }
+
+    function editTask(index) {
+      const newText = prompt("Edit your task:", tasks[index].text);
+      if (newText !== null && newText.trim() !== "") {
+        tasks[index].text = newText.trim();
+        saveTasks();
+        renderTasks();
+      }
+    }
+
+    function deleteTask(index) {
+      tasks.splice(index, 1);
+      saveTasks();
+      renderTasks();
+    }
+
+    // 🌙 Theme toggle
+    const themeToggle = document.getElementById("themeToggle");
+    function updateTheme() {
+      document.body.classList.toggle("dark", isDark);
+      themeToggle.textContent = isDark ? "☀️" : "🌙";
+      localStorage.setItem("darkMode", JSON.stringify(isDark));
+    }
+    themeToggle.addEventListener("click", () => {
+      isDark = !isDark;
+      updateTheme();
+    });
+
+    // 🔔 Notifications
+    if ("Notification" in window) {
+      if (Notification.permission !== "granted" && Notification.permission !== "denied") {
+        Notification.requestPermission();
+      }
+    }
+
+    function checkReminders() {
+      const today = new Date().toISOString().split("T")[0];
+      tasks.forEach(task => {
+        if (task.date === today && !task.completed && !task.notified) {
+          if ("Notification" in window && Notification.permission === "granted") {
+            new Notification("Reminder: " + task.text, { body: "Due today!" });
+          } else {
+            alert("Reminder: " + task.text + " (Due today!)");
+          }
+          task.notified = true;
+          saveTasks();
+        }
+      });
+    }
+
+    // Run reminder check every 1 min
+    setInterval(checkReminders, 60000);
+
+    // Init
+    renderTasks();
+    updateTheme();
+    checkReminders();
+  </script>
+</body>
+</html>
